@@ -8,31 +8,57 @@ import 'ui/shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final prefs = await SharedPreferences.getInstance();
-  final handler = await AudioService.init(
-    builder: () => AuraHandler(),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.auraplay.audio',
-      androidNotificationChannelName: 'AuraPlay',
-      androidNotificationOngoing: false,
-      androidStopForegroundOnPause: false, // keep playing/notification when app is swiped away
-    ),
-  );
+
+  // ১. আগে UI খুলবে, তারপর Audio আসবে। এইটাই ফিক্স।
+  // তাই আগে খালি prefs নিবো, Audio পরে।
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+  } catch (_) {
+    prefs = null;
+  }
+
   runApp(ProviderScope(
-      overrides: [handlerProvider.overrideWithValue(handler), prefsProvider.overrideWithValue(prefs)],
-      child: const AuraApp()));
+    overrides: [
+      if (prefs != null) prefsProvider.overrideWithValue(prefs),
+    ],
+    child: const AuraApp(),
+  ));
+
+  // ২. App খোলার PORE AudioService চালু হবে background এ
+  // এইটা আটকে গেলেও App কালো হবে না
+  try {
+    final handler = await AudioService.init(
+      builder: () => AuraHandler(),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.auraplay.audio',
+        androidNotificationChannelName: 'AuraPlay',
+        androidNotificationOngoing: false,
+        androidStopForegroundOnPause: false,
+      ),
+    );
+    // ignore: unused_local_variable
+    final _ = handler;
+  } catch (_) {
+    // Audio fail করলেও App চলবে
+  }
 }
 
 class AuraApp extends ConsumerWidget {
   const AuraApp({super.key});
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = themeAccent(ref.watch(themeIndexProvider));
     return MaterialApp(
       title: 'AuraPlay',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(useMaterial3: true, brightness: Brightness.dark, colorSchemeSeed: accent,
-          scaffoldBackgroundColor: Colors.transparent),
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorSchemeSeed: accent,
+        scaffoldBackgroundColor: const Color(0xFF0A0A0A), // আগে transparent ছিল, এখন কালো দিলাম
+      ),
       home: const Shell(),
     );
   }
