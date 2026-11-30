@@ -1,23 +1,38 @@
-name: auraplay
-description: AuraPlay - Music Player. Ad-free, glassy, fully customizable.
-publish_to: none
-version: 1.1.0+2
+name: Build APK
 
-environment:
-  sdk: '>=3.2.0 <4.0.0'
+on:
+  workflow_dispatch:
 
-dependencies:
-  flutter:
-    sdk: flutter
-  flutter_riverpod: ^2.5.1
-  just_audio: ^0.9.40
-  audio_service: ^0.18.15
-  on_audio_query: ^2.9.0
-  video_player: ^2.9.1
-  permission_handler: ^11.3.1
-  http: ^1.2.2
-  path_provider: ^2.1.4
-  shared_preferences: ^2.3.2
-
-flutter:
-  uses-material-design: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.22.3'
+      - run: flutter create . --platforms android --project-name auraplay --org com.example.auraplay
+      - run: cp android_overrides/MainActivity.kt android/app/src/main/kotlin/com/example/auraplay/MainActivity.kt
+      - run: cp android_overrides/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+      - run: flutter pub get
+      - name: Fix old on_audio_query namespace
+        run: |
+          python3 -c "
+          import glob, pathlib
+          files = glob.glob('/home/runner/.pub-cache/hosted/pub.dev/on_audio_query_android-*/android/build.gradle')
+          print(files)
+          for f in files:
+              p = pathlib.Path(f)
+              t = p.read_text()
+              if 'namespace' not in t:
+                  t = t.replace('android {', 'android {\n    namespace \"com.on.audio.query.android\"', 1)
+                  p.write_text(t)
+                  print('patched', f)
+              print(p.read_text()[:500])
+          "
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auraplay-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
